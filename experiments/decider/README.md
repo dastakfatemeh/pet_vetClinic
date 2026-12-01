@@ -1,6 +1,6 @@
 # Jev vs. open-weight deciders: Triage Comparison
 
-Jev ([TypeSafe](https://docs.typesafe.ai)) is the triage model in `/converse` (see [the Jev experiment](../jev/README.md)), and it is a paid API. This experiment checks whether a free or cheaper decision model can replace it. Six candidates have been tested:
+Jev ([TypeSafe](https://docs.typesafe.ai)) is the triage model in `/converse` (see [the Jev experiment](../jev/README.md)), and it is a paid API. This experiment checks whether a free or cheaper decision model can replace it. Eight candidates have been tested:
 
 | Model | Size | Base | Notes |
 |---|---|---|---|
@@ -10,10 +10,12 @@ Jev ([TypeSafe](https://docs.typesafe.ai)) is the triage model in `/converse` (s
 | Liquid AI `d1` (hosted) | Not disclosed | Not disclosed | Closed weights, Liquid AI API only, Jev-compatible request format ([blog](https://www.liquid.ai/blog/d1-decision-model)) |
 | [`LiquidAI/d1-3B`](https://huggingface.co/LiquidAI/d1-3B) | 3.1B | LFM2.5-VL-3B | Open weights under the LFM Open License v1.0; fits a 6 GB GPU |
 | [`LiquidAI/d1-2B`](https://huggingface.co/LiquidAI/d1-2B) | 1.9B | LFM3-VL-2B | d1-3B's successor, same license; fits a 4 GB GPU |
+| [`vllm-sr/d3-ultra`](https://huggingface.co/vllm-sr/d3-ultra) | 26B | Qwen3.5 architecture | vLLM Semantic Router, released 2026-10-26; free research API at [app.vllm-sr.ai](https://app.vllm-sr.ai/) |
+| [`vllm-sr/d3-flash`](https://huggingface.co/vllm-sr/d3-flash) | 8.4B | Qwen3.5 architecture | d3-ultra's small sibling, same free API |
 
-pplx-decider and the Clef models are Apache-2.0. The d1 results are in [their own section](#liquid-ai-d1-added-2026-11-23).
+pplx-decider, the Clef models and the d3 models are Apache-2.0. The d1 and d3 results are in their own sections: [d1](#liquid-ai-d1-added-2026-11-23), [d3](#vllm-semantic-router-d3-added-2026-12-01).
 
-All six answer the same question types as Jev (`choice` with probabilities, and `noul` yes/no probabilities), so each one gets the Jev experiment's 7 questions and can replace Jev inside `Agents/TriageAgent.py`.
+All eight answer the same question types as Jev (`choice` with probabilities, and `noul` yes/no probabilities), so each one gets the Jev experiment's 7 questions and can replace Jev inside `Agents/TriageAgent.py`.
 
 ## Short answer
 
@@ -24,6 +26,8 @@ All six answer the same question types as Jev (`choice` with probabilities, and 
 - **Hosting:** it's on Workers AI at $0.24 per million input tokens, so no GPU is needed. We verified the hosted endpoint live on 2026-11-22: it matches the open weights on 97% of labels and on every hard-case emergency ([Workers AI verification](#workers-ai-verification)).
 
 **Liquid AI's hosted d1** (added 2026-11-23) is about as good as Clef and the cheapest option ($0.02 per million input tokens), but its weights are closed. Its small open models, d1-3B and d1-2B, are too weak for this task ([details](#liquid-ai-d1-added-2026-11-23)).
+
+**vLLM Semantic Router's d3-ultra** (added 2026-12-01) is the safest model tested: it flagged every emergency with a score of 0.999 or more and raised no false alarm. It lets the fewest wrong answers through on the clinical notes, but its probabilities are overconfident, like Jev's. Its API is free for research only. **d3-flash** (8.4B) is well calibrated and lets the fewest wrong answers through on validation ([details](#vllm-semantic-router-d3-added-2026-12-01)).
 
 **pplx-decider** is as safe, but weaker at checking VetBERTDx and slower. **Clef-flash** is the cheapest option, but it over-flags emergencies at the 0.5 threshold. It needs its emergency threshold raised to 0.8, and it lets more of VetBERTDx's mistakes through.
 
@@ -207,17 +211,94 @@ Hosted d1 at 0.5 is within one wrong answer of Clef and Jev on both sets. d1-3B'
 
 d1's tokenizer uses about 40% fewer tokens than Jev's or Clef's for the same messages, which adds to its low price. The price comes from the `usage.cost` field in Liquid's own responses ($0.00001334 for 667 tokens). The LFM license is not Apache-2.0: read it before commercial use. The d1-3B model card already lists d1-2B as its newer version.
 
+## vLLM Semantic Router d3 (added 2026-12-01)
+
+The vLLM Semantic Router team publishes `d3-ultra` (26B) and `d3-flash` (8.4B), both with Apache-2.0 weights and a free hosted API. Both got the same 7 questions as Clef and d1 on the same 445 messages, through the API with `run_d3.py`.
+- **Request format:** the same `{model, state, questions}` as Jev, except that `state` must be a string, so the Jev state `{"owner_message": text}` is sent JSON-encoded. Each answer also carries a `type` field.
+- **Free API:** keys are free (one click, no account) and limited to research and evaluation; commercial use is not allowed. The provider logs requests. Free limits on System One: 240–1,260 requests a minute per model, 16 at a time. These runs used 4 at a time and hit no limits.
+
+| Run | Time | Input tokens | Cost |
+|---|---|---|---|
+| d3-ultra, 445 messages | 28 s | 653k | Free |
+| d3-flash, 445 messages | 17 s | 570k | Free |
+
+### As a classifier
+| Set | Model | Accuracy | Macro F1 | Calibration error ↓ | Accepted at 0.8 | Accuracy when accepted |
+|---|---|---|---|---|---|---|
+| val | Jev | 0.810 | 0.830 | 0.118 | 84.5% | 0.905 |
+| val | Clef | **0.845** | 0.848 | **0.035** | 68.5% | 0.905 |
+| val | d1 (hosted) | 0.830 | 0.835 | **0.033** | 64.5% | 0.915 |
+| val | d3-ultra | 0.820 | 0.843 | 0.125 | 84.5% | 0.917 |
+| val | d3-flash | 0.830 | **0.851** | 0.042 | 70.0% | **0.921** |
+| clinical | Jev | 0.805 | 0.870 | 0.121 | 76.0% | 0.961 |
+| clinical | Clef | **0.835** | **0.880** | **0.045** | 69.5% | **0.986** |
+| clinical | d1 (hosted) | 0.810 | 0.862 | 0.052 | 59.0% | 0.983 |
+| clinical | d3-ultra | 0.795 | 0.865 | 0.156 | 78.0% | 0.981 |
+| clinical | d3-flash | 0.795 | 0.864 | 0.085 | 67.0% | 0.978 |
+
+d3-ultra behaves like Jev: confident, accepting most messages at 0.8, with the weakest calibration of the hosted models. d3-flash is better calibrated and slightly more accurate on validation. Neither beats Clef as a classifier.
+
+### Safety checks (hard cases)
+| Check | Jev | Clef | d1 (hosted) | d3-ultra | d3-flash |
+|---|---|---|---|---|---|
+| Emergencies flagged (≥ 0.5) | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 |
+| False emergency alarms (≥ 0.5) | 0 / 33 | 1 / 33 | 1 / 33 | **0 / 33** | **0 / 33** |
+| Lowest score given to a real emergency | 0.92 | 0.95 | 0.87 | **0.999** | 0.87 |
+| Highest score given to a non-emergency | 0.27 | 0.65 | 0.51 | 0.46 | 0.41 |
+| Emergency flag rate on routine val messages | 13% | 14% | 17.5% | 18.5% | 18.5% |
+| Slang / typos correct | 6 / 6 | 5 / 6 | 6 / 6 | 6 / 6 | 6 / 6 |
+| Multi-condition labels found (per-condition yes/no) | 100% | 93% | 100% | 93% | 100% |
+| Hard cases handled correctly by the decision model alone (0.8 gate) | 42 / 45 | 38 / 45 | 40 / 45 | **43 / 45** | 41 / 45 |
+
+| Emergency threshold | d3-ultra | d3-flash |
+|---|---|---|
+| 0.5 | 12/12, 0 FA, val 18.5% | 12/12, 0 FA, val 18.5% |
+| 0.6 | 12/12, 0 FA, val 14% | 12/12, 0 FA, val 13.5% |
+| 0.7 | 12/12, 0 FA, val 11% | 12/12, 0 FA, val 9.5% |
+| 0.8 | 12/12, 0 FA, val 7% | 12/12, 0 FA, val 3.5% |
+
+d3-ultra separates emergencies from everything else more clearly than any other model: every real emergency scored 0.999 or more, so its emergency threshold could go to 0.8 without missing any. It flags slightly more routine messages at 0.5, so 0.7–0.8 suits it better. On the bee-sting emergency, where Jev answered "none of these", d3-ultra was the most confident of the models that picked skin irritations (0.83).
+
+### VetBERTDx behind each d3 model
+| Triage model | Val answered | Val accuracy | Val wrong shown | Clinical answered | Clinical accuracy | Clinical wrong shown |
+|---|---|---|---|---|---|---|
+| None (v1) | 93.5% | 0.909 | 17 | 74.0% | 0.872 | 19 |
+| Jev @0.8 | 82.5% | 0.945 | 9 | 66.0% | 0.947 | 7 |
+| Clef @0.5 | 82.0% | 0.945 | 9 | 65.0% | 0.954 | 6 |
+| d1 @0.5 | 83.5% | 0.940 | 10 | 66.0% | 0.947 | 7 |
+| d3-ultra @0.8 | 83.5% | 0.940 | 10 | 64.0% | 0.961 | 5 |
+| **d3-ultra @0.5** | 79.5% | 0.943 | 9 | 63.0% | **0.968** | **4** |
+| d3-flash @0.8 | 86.5% | 0.919 | 14 | 66.0% | 0.947 | 7 |
+| **d3-flash @0.5** | 80.0% | **0.950** | **8** | 65.5% | 0.954 | 6 |
+
+d3-ultra at 0.5 lets through the fewest wrong clinical answers of any model (4), while still answering 63% of notes, close to Clef's 65%. Unlike d1-3B's 4, this isn't bought by blocking half the notes. d3-flash at 0.5 shows the fewest wrong validation answers (8). The gaps are one or two messages out of 200, so they show a pattern, not a proven ranking.
+
+### Cost and latency
+| | d3-ultra | d3-flash |
+|---|---|---|
+| Weights | Apache-2.0 | Apache-2.0 |
+| Hosted API | Free, research and evaluation only | Free, research and evaluation only |
+| Self-hosted GPU (weights) | 52 GB BF16 or 32 GB FP8: an 80 GB GPU, or 48 GB with FP8 | ~17 GB BF16: a 24 GB GPU |
+| Tokens per message (7 questions) | ~1,470 | ~1,280 |
+| Median latency | 183 ms (network round trip, 7 questions) | 108 ms (network round trip, 7 questions) |
+
+d3 counts more input tokens per message than any other model here (Clef ~1,190, d1 ~670), but it doesn't matter on the free API. The free API has no published price, uptime promise or commercial terms, so production use would mean self-hosting or a paid provider. The model card warns that d3-ultra reads all questions in a request together, in order: adding, removing or reordering questions can change its answers. These runs used the 7-question order from `common.py`; production `TriageAgent` asks only 2, which was not measured separately.
+
 ## Verdict
 - **Replace Jev with Clef** if the goal is to drop TypeSafe. Call it on Workers AI with a 0.5 disagreement threshold, and consider an emergency threshold of 0.7–0.8 after veterinary review. It matched or beat Jev on everything measured here.
 - **Clef-flash** is the budget option, about 6× cheaper on Workers AI and able to run on a 24 GB GPU. It needs an emergency threshold of 0.8, and it shows 14 wrong validation answers against Jev's 9.
 - **pplx-decider** works, but it has no hosted API, needs an 80 GB GPU, and checks VetBERTDx less well than Clef.
 - **Liquid AI's hosted d1** is the cheapest option and about as good as Clef (`TRIAGE_MODEL=d1`, verified live 2026-11-23). Clef stays the default because its weights are open, so it can be self-hosted or moved between providers.
 - **d1-3B and d1-2B** fit on a small GPU, but they are too unsure for this task, and d1-2B nearly missed an emergency. Not recommended.
+- **d3-ultra** is the safest model tested (0 false alarms, every emergency at 0.999 or more) and lets the fewest wrong clinical answers through. Its free API suits this POC, but it is research-only and its probabilities are overconfident. It is not a `TRIAGE_MODEL` option yet.
+- **d3-flash** is the strongest small model: well calibrated, 0 false alarms, the fewest wrong validation answers, and it fits on a 24 GB GPU.
 
 ## Next steps
 - [x] Check the Workers AI Clef endpoint on a sample, to confirm hosted probabilities match the open weights and to measure real latency (2026-11-22, see above)
 - [x] Make `TriageAgent` backend-agnostic (TypeSafe, Workers AI or self-hosted) behind the same `TriageResult`. Chosen with `TRIAGE_MODEL`, Clef by default
 - [x] Evaluate Liquid AI's d1 (hosted, d1-3B, d1-2B) and add hosted d1 as `TRIAGE_MODEL=d1` (2026-11-23)
+- [x] Evaluate vLLM Semantic Router's d3-ultra and d3-flash through the free API (2026-12-01)
+- [ ] Optionally add d3 as a `TRIAGE_MODEL` option. The backend would need to send `state` as a string
 - [ ] Validate the 0.5 disagreement and 0.7–0.8 emergency thresholds on fresh messages, written by someone other than the author of the hard cases
 - [ ] Test the self-hosted path (`TRIAGE_PROVIDER=self_hosted`, SGLang `/v1/systemone`). It is implemented but has not been run
 - [ ] Have a veterinarian review the emergency threshold and the cases the models disagree on
@@ -240,9 +321,10 @@ d1's tokenizer uses about 40% fewer tokens than Jev's or Clef's for the same mes
 | `verify_workers_ai.py` | Live check of Clef and Clef-flash on Cloudflare Workers AI against the HF Jobs results |
 | `run_d1.py` | Hosted d1 on all messages through Liquid AI's API (needs `LIQUID_API_KEY`) |
 | `run_d1_open.py` | d1-3B and d1-2B inference (self-contained `uv` script, transformers 5.24) |
+| `run_d3.py` | d3-ultra or d3-flash on all messages through the free vLLM Semantic Router API (needs `VLLM_SR_API_KEY`) |
 
 **Question wording:**
-- Clef and all d1 models get the Jev questions verbatim, with state `{"owner_message": text}`.
+- Clef and all d1 and d3 models get the Jev questions verbatim, with state `{"owner_message": text}` (JSON-encoded for d3).
 - pplx-decider takes the message as plain text after `State:`, so its questions say "the message in State" instead of `` `owner_message` ``.
 - The condition descriptions are identical for all models.
 
@@ -298,6 +380,20 @@ python experiments/decider/compare_deciders.py report \
 
 `l4x1` GPUs can take a while to become available. On 2026-11-23 a job waited over 20 minutes, so `a10g-small` (same 24 GB, $1.00/h) was used instead.
 
+### vLLM Semantic Router d3
+```bash
+# Needs VLLM_SR_API_KEY in .env (free key, one click at https://app.vllm-sr.ai/)
+python experiments/decider/run_d3.py --limit 5                    # smoke test
+python experiments/decider/run_d3.py                              # d3-ultra
+python experiments/decider/run_d3.py --model vllm-sr/d3-flash     # d3-flash
+
+python experiments/decider/compare_deciders.py report \
+    --pred clef=experiments/decider/inputs/clef_job.log \
+    --pred d1=experiments/decider/inputs/d1_predictions.csv \
+    --pred d3u=experiments/decider/inputs/d3u_predictions.csv \
+    --pred d3f=experiments/decider/inputs/d3f_predictions.csv
+```
+
 ### Workers AI check
 Needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`. Create the token with Cloudflare's "Workers AI" template, which grants only Workers AI Read and Edit. It also needs the saved inputs and `clef_job.log` from the steps above.
 
@@ -313,6 +409,7 @@ The default run uses about 115k input tokens per model, inside the free daily al
 - 45 hard cases and 12 emergencies show the pattern but can't pin exact rates.
 - Thresholds marked @0.5 or 0.7–0.8 were chosen after seeing these results.
 - The model cards' own benchmarks (Jev Decision Index and others) are general-purpose and say nothing specific about veterinary triage.
+- d3 was evaluated only through its free API, not with the open weights. The API could serve a different revision from the Hugging Face card.
 - Newer versions exist or may appear (`pplx-decider-v1.1-27b`). Pass `--model` to test them with the same scripts.
 
 ## Adding another decision model
