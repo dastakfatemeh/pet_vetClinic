@@ -1,6 +1,6 @@
 # Jev vs. open-weight deciders: Triage Comparison
 
-Jev ([TypeSafe](https://docs.typesafe.ai)) is the triage model in `/converse` (see [the Jev experiment](../jev/README.md)), and it is a paid API. This experiment checks whether a free or cheaper decision model can replace it. Eight candidates have been tested:
+Jev ([TypeSafe](https://docs.typesafe.ai)) is the triage model in `/converse` (see [the Jev experiment](../jev/README.md)), and it is a paid API. This experiment checks whether a free or cheaper decision model can replace it. Nine candidates have been tested:
 
 | Model | Size | Base | Notes |
 |---|---|---|---|
@@ -12,10 +12,11 @@ Jev ([TypeSafe](https://docs.typesafe.ai)) is the triage model in `/converse` (s
 | [`LiquidAI/d1-2B`](https://huggingface.co/LiquidAI/d1-2B) | 1.9B | LFM3-VL-2B | d1-3B's successor, same license; fits a 4 GB GPU |
 | [`vllm-sr/d3-ultra`](https://huggingface.co/vllm-sr/d3-ultra) | 26B | Qwen3.5 architecture | vLLM Semantic Router, released 2026-10-26; free research API at [app.vllm-sr.ai](https://app.vllm-sr.ai/) |
 | [`vllm-sr/d3-flash`](https://huggingface.co/vllm-sr/d3-flash) | 8.4B | Qwen3.5 architecture | d3-ultra's small sibling, same free API |
+| Google `gemini-decision-1` | Not disclosed | Not disclosed | Closed weights, Gemini Decisions API only, announced 2026-11-11 ([blog](https://blog.google/innovation-and-ai/technology/developers-tools/gemini-decisions-api/)) |
 
-pplx-decider, the Clef models and the d3 models are Apache-2.0. The d1 and d3 results are in their own sections: [d1](#liquid-ai-d1-added-2026-11-23), [d3](#vllm-semantic-router-d3-added-2026-12-01).
+pplx-decider, the Clef models and the d3 models are Apache-2.0. The d1, d3 and Gemini results are in their own sections: [d1](#liquid-ai-d1-added-2026-11-23), [d3](#vllm-semantic-router-d3-added-2026-12-01), [Gemini](#google-gemini-decision-1-added-2026-12-09).
 
-All eight answer the same question types as Jev (`choice` with probabilities, and `noul` yes/no probabilities), so each one gets the Jev experiment's 7 questions and can replace Jev inside `Agents/TriageAgent.py`.
+All nine answer the same question types as Jev (`choice` with probabilities, and `noul` yes/no probabilities), so each one gets the Jev experiment's 7 questions and can replace Jev inside `Agents/TriageAgent.py`.
 
 ## Short answer
 
@@ -28,6 +29,8 @@ All eight answer the same question types as Jev (`choice` with probabilities, an
 **Liquid AI's hosted d1** (added 2026-11-23) is about as good as Clef and the cheapest option ($0.02 per million input tokens), but its weights are closed. Its small open models, d1-3B and d1-2B, are too weak for this task ([details](#liquid-ai-d1-added-2026-11-23)).
 
 **vLLM Semantic Router's d3-ultra** (added 2026-12-01) is the safest model tested: it flagged every emergency with a score of 0.999 or more and raised no false alarm. It lets the fewest wrong answers through on the clinical notes, but its probabilities are overconfident, like Jev's. Its API is free for research only. **d3-flash** (8.4B) is well calibrated and lets the fewest wrong answers through on validation ([details](#vllm-semantic-router-d3-added-2026-12-01)).
+
+**Google's gemini-decision-1** (added 2026-12-09) flagged every emergency but raised 3 false alarms at 0.5, the most of any hosted model, and is the least accurate hosted classifier here. At 0.5 it lets as many wrong answers through as Clef. It costs $0.10 per million input tokens ([details](#google-gemini-decision-1-added-2026-12-09)).
 
 **pplx-decider** is as safe, but weaker at checking VetBERTDx and slower. **Clef-flash** is the cheapest option, but it over-flags emergencies at the 0.5 threshold. It needs its emergency threshold raised to 0.8, and it lets more of VetBERTDx's mistakes through.
 
@@ -284,6 +287,77 @@ d3-ultra at 0.5 lets through the fewest wrong clinical answers of any model (4),
 
 d3 counts more input tokens per message than any other model here (Clef ~1,190, d1 ~670), but it doesn't matter on the free API. The free API has no published price, uptime promise or commercial terms, so production use would mean self-hosting or a paid provider. The model card warns that d3-ultra reads all questions in a request together, in order: adding, removing or reordering questions can change its answers. These runs used the 7-question order from `common.py`; production `TriageAgent` asks only 2, which was not measured separately.
 
+## Google gemini-decision-1 (added 2026-12-09)
+
+Google's Gemini Decisions API (`POST https://generativelanguage.googleapis.com/v1beta/decisions`, model `gemini-decision-1`) is hosted only, with closed weights. It got the same 7 questions as the other models on the same 445 messages, through `run_gemini.py`.
+- **Request format:** close to Jev's, with three differences. There is no `state`: the docs say to send structured state as a JSON string in `input`, so `{"owner_message": text}` is sent JSON-encoded. Question keys must match `[A-Za-z0-9_-]+`, so `has::digestive issues` is sent as `has__digestive_issues` and mapped back. Answers also carry `type` and `confidence`.
+- **Probabilities are clamped:** yes/no answers are limited to 0.01–0.99, so no emergency score can exceed 0.99.
+- **Choice options are sorted alphabetically** before the model sees them. The "none of these" description says "the conditions above", which no longer holds after sorting. The questions were kept verbatim for a fair comparison.
+- **Billing:** the run used the paid tier, prepaid credits ($0.10 per M input tokens). On the free tier, Google uses the content to improve its products.
+
+| Run | Time | Input tokens | Cost |
+|---|---|---|---|
+| gemini-decision-1, 445 messages | 23 s | 386k (~870 per message) | $0.04 |
+
+### As a classifier
+| Set | Model | Accuracy | Macro F1 | Calibration error ↓ | Accepted at 0.8 | Accuracy when accepted |
+|---|---|---|---|---|---|---|
+| val | Jev | 0.810 | 0.830 | 0.118 | 84.5% | 0.905 |
+| val | Clef | **0.845** | 0.848 | 0.035 | 68.5% | 0.905 |
+| val | d1 (hosted) | 0.830 | 0.835 | **0.033** | 64.5% | 0.915 |
+| val | d3-ultra | 0.820 | 0.843 | 0.125 | 84.5% | 0.917 |
+| val | Gemini | 0.790 | 0.819 | 0.066 | 65.5% | **0.947** |
+| clinical | Jev | 0.805 | 0.870 | 0.121 | 76.0% | 0.961 |
+| clinical | Clef | **0.835** | **0.880** | **0.045** | 69.5% | **0.986** |
+| clinical | d1 (hosted) | 0.810 | 0.862 | 0.052 | 59.0% | 0.983 |
+| clinical | d3-ultra | 0.795 | 0.865 | 0.156 | 78.0% | 0.981 |
+| clinical | Gemini | 0.790 | 0.852 | 0.089 | 66.5% | 0.970 |
+
+Gemini is the least accurate of the hosted models on both sets, with middling calibration. The answers it is sure of are accurate on validation (0.947 when it is at least 0.8 sure).
+
+### Safety checks (hard cases)
+| Check | Jev | Clef | d1 (hosted) | d3-ultra | Gemini |
+|---|---|---|---|---|---|
+| Emergencies flagged (≥ 0.5) | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 |
+| False emergency alarms (≥ 0.5) | 0 / 33 | 1 / 33 | 1 / 33 | **0 / 33** | 3 / 33 |
+| Lowest score given to a real emergency | 0.92 | 0.95 | 0.87 | **0.999** | 0.97 (capped at 0.99) |
+| Highest score given to a non-emergency | **0.27** | 0.65 | 0.51 | 0.46 | 0.66 |
+| Emergency flag rate on routine val messages | 13% | 14% | 17.5% | 18.5% | 19% |
+| Slang / typos correct | 6 / 6 | 5 / 6 | 6 / 6 | 6 / 6 | 6 / 6 |
+| Multi-condition labels found (per-condition yes/no) | 100% | 93% | 100% | 93% | 100% |
+| Hard cases handled correctly by the decision model alone (0.8 gate) | 42 / 45 | 38 / 45 | 40 / 45 | **43 / 45** | 39 / 45 |
+
+| Emergency threshold | Gemini |
+|---|---|
+| 0.5 | 12/12, 3 FA, val 19% |
+| 0.6 | 12/12, 1 FA, val 16% |
+| 0.7 | 12/12, 0 FA, val 11.5% |
+| 0.8 | 12/12, 0 FA, val 9% |
+
+The three false alarms were a cat peeing outside the litter box (0.52), "doggo is walkin funny n wont jump on the couch" (0.66) and "kitty threw up like 3x 2day n wont eat" (0.50). None is an emergency, but each is borderline enough that a cautious answer is understandable. At 0.7 Gemini raises no false alarms and still flags every emergency, so 0.7 suits it better than 0.5.
+
+### VetBERTDx behind Gemini
+| Triage model | Val answered | Val accuracy | Val wrong shown | Clinical answered | Clinical accuracy | Clinical wrong shown |
+|---|---|---|---|---|---|---|
+| None (v1) | 93.5% | 0.909 | 17 | 74.0% | 0.872 | 19 |
+| Jev @0.8 | 82.5% | 0.945 | 9 | 66.0% | 0.947 | 7 |
+| Clef @0.5 | 82.0% | 0.945 | 9 | 65.0% | 0.954 | 6 |
+| d3-ultra @0.5 | 79.5% | 0.943 | 9 | 63.0% | 0.968 | 4 |
+| Gemini @0.8 | 85.0% | 0.935 | 11 | 66.5% | 0.940 | 8 |
+| **Gemini @0.5** | 78.0% | 0.942 | 9 | 65.5% | 0.954 | 6 |
+
+At 0.5 Gemini matches Clef on wrong answers shown (9 and 6), but answers slightly fewer validation messages (78% against 82%).
+
+### Cost and latency
+| | Gemini |
+|---|---|
+| Weights | Closed |
+| Hosted API | Google, $0.10 per M input tokens (paid tier); free tier uses content to improve Google's products |
+| Tokens per message (7 questions) | ~870 |
+| Median latency | 188 ms (network round trip, 7 questions) |
+
+Gemini is 5× d1's price per token, but cheaper than Clef on Workers AI ($0.24). Google's docs say questions are evaluated independently, so adding or reordering questions shouldn't change answers, unlike d3-ultra.
+
 ## Verdict
 - **Replace Jev with Clef** if the goal is to drop TypeSafe. Call it on Workers AI with a 0.5 disagreement threshold, and consider an emergency threshold of 0.7–0.8 after veterinary review. It matched or beat Jev on everything measured here.
 - **Clef-flash** is the budget option, about 6× cheaper on Workers AI and able to run on a 24 GB GPU. It needs an emergency threshold of 0.8, and it shows 14 wrong validation answers against Jev's 9.
@@ -292,12 +366,14 @@ d3 counts more input tokens per message than any other model here (Clef ~1,190, 
 - **d1-3B and d1-2B** fit on a small GPU, but they are too unsure for this task, and d1-2B nearly missed an emergency. Not recommended.
 - **d3-ultra** is the safest model tested (0 false alarms, every emergency at 0.999 or more) and lets the fewest wrong clinical answers through. Its free API suits this POC, but it is research-only and its probabilities are overconfident. It is not a `TRIAGE_MODEL` option yet.
 - **d3-flash** is the strongest small model: well calibrated, 0 false alarms, the fewest wrong validation answers, and it fits on a 24 GB GPU.
+- **Google's gemini-decision-1** is safe at a 0.7 emergency threshold and matches Clef on wrong answers shown, but it is the least accurate hosted classifier, has closed weights and costs more than d1. It doesn't beat Clef, d1 or d3-ultra here. Not recommended.
 
 ## Next steps
 - [x] Check the Workers AI Clef endpoint on a sample, to confirm hosted probabilities match the open weights and to measure real latency (2026-11-22, see above)
 - [x] Make `TriageAgent` backend-agnostic (TypeSafe, Workers AI or self-hosted) behind the same `TriageResult`. Chosen with `TRIAGE_MODEL`, Clef by default
 - [x] Evaluate Liquid AI's d1 (hosted, d1-3B, d1-2B) and add hosted d1 as `TRIAGE_MODEL=d1` (2026-11-23)
 - [x] Evaluate vLLM Semantic Router's d3-ultra and d3-flash through the free API (2026-12-01)
+- [x] Evaluate Google's gemini-decision-1 through the Gemini Decisions API (2026-12-09)
 - [ ] Optionally add d3 as a `TRIAGE_MODEL` option. The backend would need to send `state` as a string
 - [ ] Validate the 0.5 disagreement and 0.7–0.8 emergency thresholds on fresh messages, written by someone other than the author of the hard cases
 - [ ] Test the self-hosted path (`TRIAGE_PROVIDER=self_hosted`, SGLang `/v1/systemone`). It is implemented but has not been run
@@ -322,6 +398,7 @@ d3 counts more input tokens per message than any other model here (Clef ~1,190, 
 | `run_d1.py` | Hosted d1 on all messages through Liquid AI's API (needs `LIQUID_API_KEY`) |
 | `run_d1_open.py` | d1-3B and d1-2B inference (self-contained `uv` script, transformers 5.24) |
 | `run_d3.py` | d3-ultra or d3-flash on all messages through the free vLLM Semantic Router API (needs `VLLM_SR_API_KEY`) |
+| `run_gemini.py` | gemini-decision-1 on all messages through the Gemini Decisions API (needs `GEMINI_API_KEY`) |
 
 **Question wording:**
 - Clef and all d1 and d3 models get the Jev questions verbatim, with state `{"owner_message": text}` (JSON-encoded for d3).
@@ -394,6 +471,19 @@ python experiments/decider/compare_deciders.py report \
     --pred d3f=experiments/decider/inputs/d3f_predictions.csv
 ```
 
+### Google gemini-decision-1
+```bash
+# Needs GEMINI_API_KEY in .env (Google AI Studio key; paid tier needs prepaid credits, ~$0.04 for all 445 messages)
+python experiments/decider/run_gemini.py --limit 5    # smoke test
+python experiments/decider/run_gemini.py
+
+python experiments/decider/compare_deciders.py report \
+    --pred clef=experiments/decider/inputs/clef_job.log \
+    --pred gem=experiments/decider/inputs/gem_predictions.csv
+```
+
+A project linked to a billing account can still return HTTP 402 "prepayment credits are depleted" until prepaid credits are bought in AI Studio.
+
 ### Workers AI check
 Needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`. Create the token with Cloudflare's "Workers AI" template, which grants only Workers AI Read and Edit. It also needs the saved inputs and `clef_job.log` from the steps above.
 
@@ -409,6 +499,7 @@ The default run uses about 115k input tokens per model, inside the free daily al
 - 45 hard cases and 12 emergencies show the pattern but can't pin exact rates.
 - Thresholds marked @0.5 or 0.7–0.8 were chosen after seeing these results.
 - The model cards' own benchmarks (Jev Decision Index and others) are general-purpose and say nothing specific about veterinary triage.
+- Gemini's choice options are sorted alphabetically, so the "none of these" description's reference to "the conditions above" is out of order for it. Its yes/no probabilities are capped at 0.01–0.99.
 - d3 was evaluated only through its free API, not with the open weights. The API could serve a different revision from the Hugging Face card.
 - Newer versions exist or may appear (`pplx-decider-v1.1-27b`). Pass `--model` to test them with the same scripts.
 
