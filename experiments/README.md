@@ -138,6 +138,8 @@ Clef 27B needs about 52 GB of GPU memory, so it does **not** run on a laptop. It
 | Clef self-hosted | A rented 80 GB GPU (24 GB for Clef-flash) running SGLang, plus `TRIAGE_PROVIDER=self_hosted` and `CLEF_BASE_URL` | ~$2–3/hour while running | Implemented, not run |
 | Liquid AI d1 | `TRIAGE_MODEL=d1` and a Liquid AI API key (`LIQUID_API_KEY`) | $0.02 per M input tokens, about 12× cheaper than Clef | ✅ Verified live |
 | Jev | `TRIAGE_MODEL=jev` and a TypeSafe API key (Python ≥ 3.10) | Paid per token | ✅ Used in the Jev experiment |
+| d3-ultra / d3-flash | Not selectable; `run_d3.py` and a free vLLM Semantic Router key (`VLLM_SR_API_KEY`) | Free, research and evaluation only | Evaluated only |
+| gemini-decision-1 | Not selectable; `run_gemini.py` and a Gemini API key (`GEMINI_API_KEY`, paid tier) | $0.10 per M input tokens | Evaluated only |
 | No triage | `TRIAGE_MODEL=none` | Free | Same behaviour as `main` |
 
 Triage never blocks the app. If keys are missing, the internet is down, or a call fails or takes longer than 3 s, `/converse` logs a warning and answers with the classifier alone, exactly like `main`. The call runs at the same time as the classifier, so it adds little delay (about 130–250 ms measured on Workers AI).
@@ -163,4 +165,4 @@ The app has no user interface; the Swagger page at `/docs` is the way to try it.
 
 ### Reproducing the experiments
 - [`jev/README.md`](./jev/README.md) needs a TypeSafe key.
-- [`decider/README.md`](./decider/README.md) needs a GPU with 24–80 GB, or Hugging Face Jobs (about $1.40 for every model). The Workers AI check needs only the Cloudflare keys, and hosted d1 needs only a Liquid AI key.
+- [`decider/README.md`](./decider/README.md) needs a GPU with 24–80 GB, or Hugging Face Jobs (about $1.40 for every model). The Workers AI check needs only the Cloudflare keys, hosted d1 needs only a Liquid AI key, d3 a free vLLM Semantic Router key, and Gemini a Gemini API key with prepaid credits.

@@ -38,6 +38,8 @@ All thresholds marked @0.5 or @0.8 below were picked after looking at these same
 
 ## Results
 
+The tables in this section cover the first four models (Jev, pplx-decider, Clef, Clef-flash). Models added later have their own sections below, with Jev and Clef repeated for reference: [d1](#liquid-ai-d1-added-2026-11-23), [d3](#vllm-semantic-router-d3-added-2026-12-01) and [Gemini](#google-gemini-decision-1-added-2026-12-09). All nine side by side: [experiments/README.md](../README.md#choosing-the-decision-model).
+
 Every model saw the same 445 messages (val 200, clinical 200, hard 45). Jev and VetBERTDx outputs come from the saved Jev run, and the open models ran on HF Jobs `a100-large` (A100-SXM4-80GB):
 
 | Run | Job | GPU time | Cost |
