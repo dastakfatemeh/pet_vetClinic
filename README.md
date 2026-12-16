@@ -166,6 +166,8 @@ CLOUDFLARE_API_TOKEN=...      # token with Workers AI permission
 | `d1` | Liquid AI API ($0.02 per M input tokens) | 0.5 | 0.5 | Cheapest; about as good as Clef, but closed weights |
 | `jev` | TypeSafe API | 0.5 | 0.8 | Paid per token |
 
+Also evaluated offline but not selectable with `TRIAGE_MODEL`: pplx-decider 27B, Liquid AI's open d1-3B and d1-2B, vLLM Semantic Router's d3-ultra and d3-flash (free research API, added 2026-12-01) and Google's gemini-decision-1 (added 2026-12-09). The side-by-side comparison is in [experiments/README.md](./experiments/README.md#choosing-the-decision-model).
+
 The thresholds come from [experiments/decider](./experiments/decider/README.md). The Clef and d1 values are provisional: they were chosen on the evaluation messages and still need checking on real traffic and review by a veterinarian.
 
 If the triage model is not configured, or a request fails or times out (3 s, 2 retries), `/converse` logs a warning and falls back to the classifier's 0.8 confidence check. The selected model is reported as `triage.model` in each response.
