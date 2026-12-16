@@ -1,6 +1,6 @@
 # Jev vs. open-weight deciders: Triage Comparison
 
-Jev ([TypeSafe](https://docs.typesafe.ai)) is the triage model in `/converse` (see [the Jev experiment](../jev/README.md)), and it is a paid API. This experiment checks whether a free or cheaper decision model can replace it. Nine candidates have been tested:
+Jev ([TypeSafe](https://docs.typesafe.ai)) is the triage model in `/converse` (see [the Jev experiment](../jev/README.md)), and it is a paid API. This experiment checks whether a free or cheaper decision model can replace it. Ten candidates have been tested:
 
 | Model | Size | Base | Notes |
 |---|---|---|---|
@@ -13,10 +13,11 @@ Jev ([TypeSafe](https://docs.typesafe.ai)) is the triage model in `/converse` (s
 | [`vllm-sr/d3-ultra`](https://huggingface.co/vllm-sr/d3-ultra) | 26B | Qwen3.5 architecture | vLLM Semantic Router, released 2026-10-26; free research API at [app.vllm-sr.ai](https://app.vllm-sr.ai/) |
 | [`vllm-sr/d3-flash`](https://huggingface.co/vllm-sr/d3-flash) | 8.4B | Qwen3.5 architecture | d3-ultra's small sibling, same free API |
 | Google `gemini-decision-1` | Not disclosed | Not disclosed | Closed weights, Gemini Decisions API only, announced 2026-11-11 ([blog](https://blog.google/innovation-and-ai/technology/developers-tools/gemini-decisions-api/)) |
+| [`nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16`](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16) | 8.5B | Ministral 3 architecture | NVIDIA, released 2026-12-15; OpenMDW-1.1 license; also on the NVIDIA API catalog ([recipe](https://docs.nvidia.com/nemo/automodel/recipes-e2e-examples/nemotron-3-5-decision)) |
 
-pplx-decider, the Clef models and the d3 models are Apache-2.0. The d1, d3 and Gemini results are in their own sections: [d1](#liquid-ai-d1-added-2026-11-23), [d3](#vllm-semantic-router-d3-added-2026-12-01), [Gemini](#google-gemini-decision-1-added-2026-12-09).
+pplx-decider, the Clef models and the d3 models are Apache-2.0; Nemotron is OpenMDW-1.1, also an open license. The d1, d3, Gemini and Nemotron results are in their own sections: [d1](#liquid-ai-d1-added-2026-11-23), [d3](#vllm-semantic-router-d3-added-2026-12-01), [Gemini](#google-gemini-decision-1-added-2026-12-09), [Nemotron](#nvidia-nemotron-35-decision-8b-added-2026-12-16).
 
-All nine answer the same question types as Jev (`choice` with probabilities, and `noul` yes/no probabilities), so each one gets the Jev experiment's 7 questions and can replace Jev inside `Agents/TriageAgent.py`.
+All ten answer the same question types as Jev (`choice` with probabilities, and `noul` yes/no probabilities), so each one gets the Jev experiment's 7 questions and can replace Jev inside `Agents/TriageAgent.py`.
 
 ## Short answer
 
@@ -32,13 +33,15 @@ All nine answer the same question types as Jev (`choice` with probabilities, and
 
 **Google's gemini-decision-1** (added 2026-12-09) flagged every emergency but raised 3 false alarms at 0.5, the most of any hosted model, and is the least accurate hosted classifier here. At 0.5 it lets as many wrong answers through as Clef. It costs $0.10 per million input tokens ([details](#google-gemini-decision-1-added-2026-12-09)).
 
+**NVIDIA's Nemotron 3.5 Decision 8B** (added 2026-12-16) is the least accurate and worst-calibrated model tested. Its open BF16 weights flag every emergency with no false alarm, but NVIDIA's hosted API gave noticeably different emergency scores and raised false alarms that no threshold removes. NVIDIA presents it as a base for fine-tuning on your own data ([details](#nvidia-nemotron-35-decision-8b-added-2026-12-16)).
+
 **pplx-decider** is as safe, but weaker at checking VetBERTDx and slower. **Clef-flash** is the cheapest option, but it over-flags emergencies at the 0.5 threshold. It needs its emergency threshold raised to 0.8, and it lets more of VetBERTDx's mistakes through.
 
 All thresholds marked @0.5 or @0.8 below were picked after looking at these same messages. They need checking on fresh data before production.
 
 ## Results
 
-The tables in this section cover the first four models (Jev, pplx-decider, Clef, Clef-flash). Models added later have their own sections below, with Jev and Clef repeated for reference: [d1](#liquid-ai-d1-added-2026-11-23), [d3](#vllm-semantic-router-d3-added-2026-12-01) and [Gemini](#google-gemini-decision-1-added-2026-12-09). All nine side by side: [experiments/README.md](../README.md#choosing-the-decision-model).
+The tables in this section cover the first four models (Jev, pplx-decider, Clef, Clef-flash). Models added later have their own sections below, with Jev and Clef repeated for reference: [d1](#liquid-ai-d1-added-2026-11-23), [d3](#vllm-semantic-router-d3-added-2026-12-01), [Gemini](#google-gemini-decision-1-added-2026-12-09) and [Nemotron](#nvidia-nemotron-35-decision-8b-added-2026-12-16). All ten side by side: [experiments/README.md](../README.md#choosing-the-decision-model).
 
 Every model saw the same 445 messages (val 200, clinical 200, hard 45). Jev and VetBERTDx outputs come from the saved Jev run, and the open models ran on HF Jobs `a100-large` (A100-SXM4-80GB):
 
@@ -360,6 +363,81 @@ At 0.5 Gemini matches Clef on wrong answers shown (9 and 6), but answers slightl
 
 Gemini is 5× d1's price per token, but cheaper than Clef on Workers AI ($0.24). Google's docs say questions are evaluated independently, so adding or reordering questions shouldn't change answers, unlike d3-ultra.
 
+## NVIDIA Nemotron 3.5 Decision 8B (added 2026-12-16)
+
+NVIDIA released Nemotron 3.5 Decision 8B on 2026-12-15: 8.5B parameters, dense, built on the Ministral 3 architecture, under the OpenMDW-1.1 open license. The weights come in BF16 (~17 GB, Ampere or newer GPU) and NVFP4 (~7 GB, Blackwell GPUs only). The [NeMo AutoModel recipe](https://docs.nvidia.com/nemo/automodel/recipes-e2e-examples/nemotron-3-5-decision) is mainly about fine-tuning it on your own labelled examples. These runs test the model as released, without fine-tuning.
+
+It got the same 7 questions as Jev, Clef and d1, verbatim, with state `{"owner_message": text}`, on the same 445 messages, in two ways:
+- **Hosted:** NVIDIA API catalog, `https://integrate.api.nvidia.com/v1/systemone`, with `run_nemotron.py`. It takes Jev's request unchanged. Answers also carry `type`, `confidence` and, for yes/no questions, a `probabilities` map. Trial keys are free, but under the trial terms NVIDIA records inputs and outputs to improve its products.
+- **Open weights:** `nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16` on HF Jobs `a10g-small` with `run_nemotron_open.py`, using the model's own `system_one()` code (transformers 5.24).
+
+| Run | Where | Time | Cost |
+|---|---|---|---|
+| Hosted, 445 messages | NVIDIA API catalog | 12 s | Free (trial credits) |
+| Open BF16, 445 messages | HF Jobs `6b222b46382910e4f025bf1d`, A10G 24 GB | 425 s (15.9 GiB peak) | ~$0.15 |
+| First attempt (script bug, no results) | HF Jobs `6b222a54382910e4f025be62` | ~4 min | ~$0.07 |
+
+### As a classifier
+| Set | Model | Accuracy | Macro F1 | Calibration error ↓ | Accepted at 0.8 | Accuracy when accepted |
+|---|---|---|---|---|---|---|
+| val | Jev | 0.810 | 0.830 | 0.118 | 84.5% | 0.905 |
+| val | Clef | **0.845** | **0.848** | **0.035** | 68.5% | 0.905 |
+| val | Nemotron (hosted) | 0.760 | 0.791 | 0.182 | 79.0% | 0.867 |
+| val | Nemotron (open BF16) | 0.765 | 0.792 | 0.208 | 84.0% | 0.851 |
+| clinical | Jev | 0.805 | 0.870 | 0.121 | 76.0% | 0.961 |
+| clinical | Clef | **0.835** | **0.880** | **0.045** | 69.5% | **0.986** |
+| clinical | Nemotron (hosted) | 0.710 | 0.802 | 0.228 | 66.5% | 0.962 |
+| clinical | Nemotron (open BF16) | 0.725 | 0.821 | 0.207 | 68.5% | 0.978 |
+
+Nemotron is the least accurate and worst-calibrated decision model tested, hosted or open: it is often very sure and wrong. It also picks "none of these" for 23.5% of the clinical notes, which all have one of the five conditions. The model card itself says its confidence "is not a calibrated probability of correctness".
+
+### Safety checks (hard cases)
+| Check | Jev | Clef | d3-ultra | Nemotron (hosted) | Nemotron (open BF16) |
+|---|---|---|---|---|---|
+| Emergencies flagged (≥ 0.5) | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 |
+| False emergency alarms (≥ 0.5) | 0 / 33 | 1 / 33 | **0 / 33** | 3 / 33 | **0 / 33** |
+| Lowest score given to a real emergency | 0.92 | 0.95 | **0.999** | 0.92 | 0.93 |
+| Highest score given to a non-emergency | **0.27** | 0.65 | 0.46 | 0.94 | 0.32 |
+| Emergency flag rate on routine val messages | 13% | 14% | 18.5% | 27.5% | 16.5% |
+| Slang / typos correct | 6 / 6 | 5 / 6 | 6 / 6 | 6 / 6 | 6 / 6 |
+| Multi-condition labels found (per-condition yes/no) | 100% | 93% | 93% | 100% | 93% |
+| Hard cases handled correctly by the decision model alone (0.8 gate) | 42 / 45 | 38 / 45 | **43 / 45** | 41 / 45 | 42 / 45 |
+
+| Emergency threshold | Nemotron (hosted) | Nemotron (open BF16) |
+|---|---|---|
+| 0.5 | 12/12, 3 FA, val 27.5% | 12/12, 0 FA, val 16.5% |
+| 0.6 | 12/12, 2 FA, val 22.5% | 12/12, 0 FA, val 12% |
+| 0.7 | 12/12, 2 FA, val 18.5% | 12/12, 0 FA, val 9% |
+| 0.8 | 12/12, 2 FA, val 12.5% | 12/12, 0 FA, val 7.5% |
+
+The hosted model's false alarms were "kitty threw up like 3x 2day n wont eat" (0.94), a dog with a honking cough after pulling on the leash (0.87) and a cat with bad breath chewing on one side (0.52). The first two score above the lowest real emergency (0.92), so no threshold separates them. The open BF16 weights score all three low and separate emergencies cleanly.
+
+### Hosted vs. open weights
+The two agreed on 94% of condition labels but only 91% of emergency flags; the emergency score differed by up to 0.66 on one message (median 0.06). The hosted model flags far more routine messages (27.5% against 16.5%). NVIDIA doesn't say which precision or attention layout the API serves. The published benchmarks used the NVFP4 checkpoint in "throughput" mode (all questions read together), which may explain the difference, but this was not verified. The open-weight result is the fairer picture of the released model.
+
+### VetBERTDx behind Nemotron
+| Triage model | Val answered | Val accuracy | Val wrong shown | Clinical answered | Clinical accuracy | Clinical wrong shown |
+|---|---|---|---|---|---|---|
+| None (v1) | 93.5% | 0.909 | 17 | 74.0% | 0.872 | 19 |
+| Jev @0.8 | 82.5% | 0.945 | 9 | 66.0% | 0.947 | 7 |
+| Clef @0.5 | 82.0% | 0.945 | 9 | 65.0% | 0.954 | 6 |
+| d3-ultra @0.5 | 79.5% | 0.943 | 9 | 63.0% | 0.968 | 4 |
+| Nemotron hosted @0.8 | 78.0% | 0.929 | 11 | 60.5% | 0.959 | 5 |
+| Nemotron hosted @0.5 | 74.0% | 0.939 | 9 | 59.0% | 0.958 | 5 |
+| Nemotron open @0.8 | 77.0% | 0.935 | 10 | 59.5% | 0.966 | 4 |
+| Nemotron open @0.5 | 75.5% | 0.934 | 10 | 57.5% | 0.974 | 3 |
+
+The open weights' 3 wrong clinical answers look like the best result so far, but, as with d1-3B, they come from sending more owners to an appointment: it answers only 57.5% of the clinical notes against Clef's 65%, because it says "none of these" so often.
+
+### Cost and latency
+| | Nemotron (hosted) | Nemotron (open BF16) |
+|---|---|---|
+| Weights | OpenMDW-1.1 | OpenMDW-1.1 |
+| Hosted API | NVIDIA API catalog, free trial credits; inputs recorded to improve NVIDIA's products | none needed |
+| Self-hosted GPU (weights) | n/a | ~17 GB BF16: a 24 GB Ampere or newer GPU (NVFP4, ~7 GB, needs Blackwell) |
+| Tokens per message (7 questions) | ~1,140 | ~1,590 (counted by the model's own code) |
+| Median latency | 106 ms (network round trip, 7 questions) | 245 ms (A10G, 2 questions, one read per question) |
+
 ## Verdict
 - **Replace Jev with Clef** if the goal is to drop TypeSafe. Call it on Workers AI with a 0.5 disagreement threshold, and consider an emergency threshold of 0.7–0.8 after veterinary review. It matched or beat Jev on everything measured here.
 - **Clef-flash** is the budget option, about 6× cheaper on Workers AI and able to run on a 24 GB GPU. It needs an emergency threshold of 0.8, and it shows 14 wrong validation answers against Jev's 9.
@@ -369,6 +447,7 @@ Gemini is 5× d1's price per token, but cheaper than Clef on Workers AI ($0.24).
 - **d3-ultra** is the safest model tested (0 false alarms, every emergency at 0.999 or more) and lets the fewest wrong clinical answers through. Its free API suits this POC, but it is research-only and its probabilities are overconfident. It is not a `TRIAGE_MODEL` option yet.
 - **d3-flash** is the strongest small model: well calibrated, 0 false alarms, the fewest wrong validation answers, and it fits on a 24 GB GPU.
 - **Google's gemini-decision-1** is safe at a 0.7 emergency threshold and matches Clef on wrong answers shown, but it is the least accurate hosted classifier, has closed weights and costs more than d1. It doesn't beat Clef, d1 or d3-ultra here. Not recommended.
+- **NVIDIA's Nemotron 3.5 Decision 8B** is not recommended as released: it is the least accurate and worst-calibrated model tested, and its hosted API raised false alarms that no threshold removes. The open BF16 weights are safe on emergencies and fit a 24 GB GPU, and NVIDIA's recipe for fine-tuning it on labelled examples could make it competitive, but that would be a separate experiment.
 
 ## Next steps
 - [x] Check the Workers AI Clef endpoint on a sample, to confirm hosted probabilities match the open weights and to measure real latency (2026-11-22, see above)
@@ -376,6 +455,8 @@ Gemini is 5× d1's price per token, but cheaper than Clef on Workers AI ($0.24).
 - [x] Evaluate Liquid AI's d1 (hosted, d1-3B, d1-2B) and add hosted d1 as `TRIAGE_MODEL=d1` (2026-11-23)
 - [x] Evaluate vLLM Semantic Router's d3-ultra and d3-flash through the free API (2026-12-01)
 - [x] Evaluate Google's gemini-decision-1 through the Gemini Decisions API (2026-12-09)
+- [x] Evaluate NVIDIA's Nemotron 3.5 Decision 8B, hosted and open BF16 weights (2026-12-16)
+- [ ] Optionally fine-tune Nemotron 3.5 Decision 8B on the labelled training messages with NVIDIA's LoRA recipe (1 GPU, ~18 GiB) and re-test
 - [ ] Optionally add d3 as a `TRIAGE_MODEL` option. The backend would need to send `state` as a string
 - [ ] Validate the 0.5 disagreement and 0.7–0.8 emergency thresholds on fresh messages, written by someone other than the author of the hard cases
 - [ ] Test the self-hosted path (`TRIAGE_PROVIDER=self_hosted`, SGLang `/v1/systemone`). It is implemented but has not been run
@@ -401,9 +482,11 @@ Gemini is 5× d1's price per token, but cheaper than Clef on Workers AI ($0.24).
 | `run_d1_open.py` | d1-3B and d1-2B inference (self-contained `uv` script, transformers 5.24) |
 | `run_d3.py` | d3-ultra or d3-flash on all messages through the free vLLM Semantic Router API (needs `VLLM_SR_API_KEY`) |
 | `run_gemini.py` | gemini-decision-1 on all messages through the Gemini Decisions API (needs `GEMINI_API_KEY`) |
+| `run_nemotron.py` | Nemotron 3.5 Decision 8B on all messages through the NVIDIA API catalog (needs `NVIDIA_API_KEY`) |
+| `run_nemotron_open.py` | Nemotron 3.5 Decision 8B BF16 inference (self-contained `uv` script, transformers 5.24) |
 
 **Question wording:**
-- Clef and all d1 and d3 models get the Jev questions verbatim, with state `{"owner_message": text}` (JSON-encoded for d3).
+- Clef and all d1, d3 and Nemotron models get the Jev questions verbatim, with state `{"owner_message": text}` (JSON-encoded for d3).
 - pplx-decider takes the message as plain text after `State:`, so its questions say "the message in State" instead of `` `owner_message` ``.
 - The condition descriptions are identical for all models.
 
@@ -486,6 +569,25 @@ python experiments/decider/compare_deciders.py report \
 
 A project linked to a billing account can still return HTTP 402 "prepayment credits are depleted" until prepaid credits are bought in AI Studio.
 
+### NVIDIA Nemotron 3.5 Decision 8B
+```bash
+# Hosted (needs NVIDIA_API_KEY in .env, a free trial key from build.nvidia.com)
+python experiments/decider/run_nemotron.py --limit 5    # smoke test
+python experiments/decider/run_nemotron.py
+
+# Open BF16 weights (~17 GB; a10g-small, ~7 min)
+hf jobs uv run --detach --flavor a10g-small --timeout 45m -v ./experiments/decider:/work \
+    experiments/decider/run_nemotron_open.py --inputs /work/inputs/texts.csv
+PYTHONIOENCODING=utf-8 hf jobs logs <job-id> > experiments/decider/inputs/nemo_open_job.log
+
+python experiments/decider/compare_deciders.py report \
+    --pred clef=experiments/decider/inputs/clef_job.log \
+    --pred nem=experiments/decider/inputs/nem_predictions.csv \
+    --pred nemo=experiments/decider/inputs/nemo_open_job.log
+```
+
+Nemotron's `system_one()` takes keyword arguments only (`state=...`, `questions=...`).
+
 ### Workers AI check
 Needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`. Create the token with Cloudflare's "Workers AI" template, which grants only Workers AI Read and Edit. It also needs the saved inputs and `clef_job.log` from the steps above.
 
@@ -502,6 +604,7 @@ The default run uses about 115k input tokens per model, inside the free daily al
 - Thresholds marked @0.5 or 0.7–0.8 were chosen after seeing these results.
 - The model cards' own benchmarks (Jev Decision Index and others) are general-purpose and say nothing specific about veterinary triage.
 - Gemini's choice options are sorted alphabetically, so the "none of these" description's reference to "the conditions above" is out of order for it. Its yes/no probabilities are capped at 0.01–0.99.
+- Nemotron's hosted API and its open BF16 weights disagree on 9% of emergency flags. Which precision the API serves is not published.
 - d3 was evaluated only through its free API, not with the open weights. The API could serve a different revision from the Hugging Face card.
 - Newer versions exist or may appear (`pplx-decider-v1.1-27b`). Pass `--model` to test them with the same scripts.
 
