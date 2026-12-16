@@ -7,7 +7,7 @@ The classifier stays the primary model. The decision model only decides when the
 | Folder | Question it answers |
 |---|---|
 | [`jev/`](./jev/README.md) | Does a decision model (Jev, TypeSafe's paid API) add anything to the fine-tuned classifier? |
-| [`decider/`](./decider/README.md) | Can a free or cheaper decision model (pplx-decider, Clef, Clef-flash, Liquid AI d1, vLLM Semantic Router d3, Google Gemini) replace Jev? |
+| [`decider/`](./decider/README.md) | Can a free or cheaper decision model (pplx-decider, Clef, Clef-flash, Liquid AI d1, vLLM Semantic Router d3, Google Gemini, NVIDIA Nemotron) replace Jev? |
 
 The architecture with the new triage layer is drawn in [`overview_diagram.md`](./overview_diagram.md).
 
@@ -85,19 +85,19 @@ The trade-off: about 11% more messages get an appointment offer instead of an an
 "Clinical notes" are 200 clinical-style notes from the same dataset that the classifier was never trained on. They test a different writing style. The 45 hard cases cover emergencies, out-of-scope questions, several conditions at once, slang and typos, negation, non-English and long messages.
 
 ### Choosing the decision model
-| | Jev | Clef 27B | Clef-flash 9.4B | Liquid AI d1 | d3-ultra 26B | d3-flash 8.4B | Gemini | pplx-decider 27B | d1-3B / d1-2B |
-|---|---|---|---|---|---|---|---|---|---|
-| Emergencies flagged | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 |
-| False alarms at the 0.5 emergency threshold | 0 / 33 | 1 / 33 | 4 / 33 | 1 / 33 | **0 / 33** | **0 / 33** | 3 / 33 | 1 / 33 | 1 / 33 |
-| Lowest score given to a real emergency | 0.92 | 0.95 | — | 0.87 | **0.999** | 0.87 | 0.97 (capped at 0.99) | — | 0.89 / 0.50 |
-| Validation: wrong answers shown (best threshold) | 9 | 9 | 14 | 10 | 9 | **8** | 9 | 10 | 10 / 12 |
-| Clinical notes: wrong answers shown (best threshold) | 7 | 6 | 8 | 7 | **4** | 6 | 6 | 4 | 4 / 5, but they answer only 52–60% |
-| Accuracy as a classifier (val / clinical) | 0.810 / 0.805 | **0.845 / 0.835** | 0.845 / 0.820 | 0.830 / 0.810 | 0.820 / 0.795 | 0.830 / 0.795 | 0.790 / 0.790 | 0.790 / 0.755 | 0.680 / 0.630 and 0.755 / 0.725 |
-| Calibration error, val (lower is better) | 0.118 | 0.035 | 0.061 | **0.033** | 0.125 | 0.042 | 0.066 | 0.112 | 0.084 / 0.068 |
-| Weights | Closed | Apache-2.0 | Apache-2.0 | Closed | Apache-2.0 | Apache-2.0 | Closed | Apache-2.0 | LFM Open License |
-| Hosted option | TypeSafe, paid per token | Workers AI, $0.24 per M input tokens | Workers AI, $0.038 per M input tokens | Liquid AI, **$0.02 per M input tokens** | vLLM-SR, free, research only | vLLM-SR, free, research only | Google, $0.10 per M input tokens | None | None |
-| Self-hosting | n/a | 80 GB GPU | 24 GB GPU | n/a | 80 GB GPU (48 GB with FP8) | 24 GB GPU | n/a | 80 GB GPU | 6 GB / 4 GB GPU |
-| Default thresholds (emergency / disagreement) | 0.5 / 0.8 | 0.5 / 0.5 | 0.8 / 0.5 | 0.5 / 0.5 | — | — | — | — | — |
+| | Jev | Clef 27B | Clef-flash 9.4B | Liquid AI d1 | d3-ultra 26B | d3-flash 8.4B | Gemini | pplx-decider 27B | d1-3B / d1-2B | Nemotron 8B (hosted / open) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Emergencies flagged | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 |
+| False alarms at the 0.5 emergency threshold | 0 / 33 | 1 / 33 | 4 / 33 | 1 / 33 | **0 / 33** | **0 / 33** | 3 / 33 | 1 / 33 | 1 / 33 | 3 / 33 and **0 / 33** |
+| Lowest score given to a real emergency | 0.92 | 0.95 | — | 0.87 | **0.999** | 0.87 | 0.97 (capped at 0.99) | — | 0.89 / 0.50 | 0.92 / 0.93 |
+| Validation: wrong answers shown (best threshold) | 9 | 9 | 14 | 10 | 9 | **8** | 9 | 10 | 10 / 12 | 9 / 10 |
+| Clinical notes: wrong answers shown (best threshold) | 7 | 6 | 8 | 7 | **4** | 6 | 6 | 4 | 4 / 5, but they answer only 52–60% | 5 / 3, but they answer only 57–59% |
+| Accuracy as a classifier (val / clinical) | 0.810 / 0.805 | **0.845 / 0.835** | 0.845 / 0.820 | 0.830 / 0.810 | 0.820 / 0.795 | 0.830 / 0.795 | 0.790 / 0.790 | 0.790 / 0.755 | 0.680 / 0.630 and 0.755 / 0.725 | 0.760 / 0.710 and 0.765 / 0.725 |
+| Calibration error, val (lower is better) | 0.118 | 0.035 | 0.061 | **0.033** | 0.125 | 0.042 | 0.066 | 0.112 | 0.084 / 0.068 | 0.182 / 0.208 |
+| Weights | Closed | Apache-2.0 | Apache-2.0 | Closed | Apache-2.0 | Apache-2.0 | Closed | Apache-2.0 | LFM Open License | OpenMDW-1.1 |
+| Hosted option | TypeSafe, paid per token | Workers AI, $0.24 per M input tokens | Workers AI, $0.038 per M input tokens | Liquid AI, **$0.02 per M input tokens** | vLLM-SR, free, research only | vLLM-SR, free, research only | Google, $0.10 per M input tokens | None | None | NVIDIA API catalog, free trial |
+| Self-hosting | n/a | 80 GB GPU | 24 GB GPU | n/a | 80 GB GPU (48 GB with FP8) | 24 GB GPU | n/a | 80 GB GPU | 6 GB / 4 GB GPU | 24 GB GPU |
+| Default thresholds (emergency / disagreement) | 0.5 / 0.8 | 0.5 / 0.5 | 0.8 / 0.5 | 0.5 / 0.5 | — | — | — | — | — | — |
 
 Clef matched Jev on safety and on catching the classifier's mistakes, and it is the best-calibrated model tested. It is free to self-host and cheap to call on Workers AI, so it is the default. The open models were evaluated on Hugging Face Jobs (A100 80GB) for about $1.30 in total. Full numbers and methods are in [`decider/README.md`](./decider/README.md).
 
@@ -106,6 +106,8 @@ Liquid AI's hosted d1, added on 2026-11-23, is about as good as Clef and the che
 vLLM Semantic Router's d3-ultra and d3-flash, added on 2026-12-01, were tested through their free API. d3-ultra is the safest model so far: every real emergency scored 0.999 or more, with no false alarms, and it let only 4 wrong clinical answers through. Its probabilities are overconfident, like Jev's, and its free API is for research only, so it is not a `TRIAGE_MODEL` option yet. d3-flash is well calibrated and the strongest small model. The d3 runs cost nothing.
 
 Google's gemini-decision-1, added on 2026-12-09, flagged every emergency but raised 3 false alarms at the 0.5 threshold (none at 0.7). It is the least accurate hosted classifier here, and at 0.5 it lets as many wrong answers through as Clef. It has closed weights and costs $0.10 per M input tokens, so it doesn't beat Clef, d1 or d3-ultra for this app. The run cost $0.04.
+
+NVIDIA's Nemotron 3.5 Decision 8B, added on 2026-12-16, was tested both on NVIDIA's API and with its open BF16 weights on HF Jobs. It is the least accurate and worst-calibrated model tested. The open weights are safe on emergencies (no false alarms), but the hosted API flagged 27.5% of routine messages and raised false alarms no threshold removes, so the two don't behave the same. NVIDIA positions it as a base for fine-tuning, which we haven't tried. The runs cost about $0.20.
 
 ## Observations on the classifier (for the repo owner)
 
@@ -125,6 +127,7 @@ Google's gemini-decision-1, added on 2026-12-09, flagged every emergency but rai
 - Liquid AI's d1 price ($0.02 per M input tokens) comes from the cost reported in its own API responses. Hosted d1 is closed, so Liquid can change it at any time.
 - d3-ultra and d3-flash were tested only through the free vLLM Semantic Router API, which is for research and evaluation, logs requests and has no uptime promise. Their open weights were not run.
 - Gemini sorts choice options alphabetically and caps yes/no probabilities at 0.01–0.99. Its free tier uses submitted content to improve Google's products, so it was run on the paid tier.
+- Nemotron's hosted API and open BF16 weights gave different emergency scores (9% of flags differ). NVIDIA's trial API records inputs and outputs, so only sample data was sent.
 
 ## Running it
 
@@ -140,6 +143,7 @@ Clef 27B needs about 52 GB of GPU memory, so it does **not** run on a laptop. It
 | Jev | `TRIAGE_MODEL=jev` and a TypeSafe API key (Python ≥ 3.10) | Paid per token | ✅ Used in the Jev experiment |
 | d3-ultra / d3-flash | Not selectable; `run_d3.py` and a free vLLM Semantic Router key (`VLLM_SR_API_KEY`) | Free, research and evaluation only | Evaluated only |
 | gemini-decision-1 | Not selectable; `run_gemini.py` and a Gemini API key (`GEMINI_API_KEY`, paid tier) | $0.10 per M input tokens | Evaluated only |
+| Nemotron 3.5 Decision 8B | Not selectable; `run_nemotron.py` and an NVIDIA trial key (`NVIDIA_API_KEY`), or `run_nemotron_open.py` on a 24 GB GPU | Free trial / ~$0.15 on HF Jobs | Evaluated only |
 | No triage | `TRIAGE_MODEL=none` | Free | Same behaviour as `main` |
 
 Triage never blocks the app. If keys are missing, the internet is down, or a call fails or takes longer than 3 s, `/converse` logs a warning and answers with the classifier alone, exactly like `main`. The call runs at the same time as the classifier, so it adds little delay (about 130–250 ms measured on Workers AI).
@@ -165,4 +169,4 @@ The app has no user interface; the Swagger page at `/docs` is the way to try it.
 
 ### Reproducing the experiments
 - [`jev/README.md`](./jev/README.md) needs a TypeSafe key.
-- [`decider/README.md`](./decider/README.md) needs a GPU with 24–80 GB, or Hugging Face Jobs (about $1.40 for every model). The Workers AI check needs only the Cloudflare keys, hosted d1 needs only a Liquid AI key, d3 a free vLLM Semantic Router key, and Gemini a Gemini API key with prepaid credits.
+- [`decider/README.md`](./decider/README.md) needs a GPU with 24–80 GB, or Hugging Face Jobs (about $1.40 for every model). The Workers AI check needs only the Cloudflare keys, hosted d1 needs only a Liquid AI key, d3 a free vLLM Semantic Router key, Gemini a Gemini API key with prepaid credits, and hosted Nemotron a free NVIDIA trial key.

@@ -4,7 +4,7 @@
 
 v2 adds a **Triage Agent** that runs at the same time as the classifier in `/converse`. It asks a decision model two questions: "is this an emergency?" and "which of the five conditions, or none of these?". An escalation gate then decides whether the classifier's answer can be shown to the owner. The classification, retrieval and communication agents are unchanged from v1 (described in the sections below).
 
-The decision model is chosen with `TRIAGE_MODEL` in `.env` (`Agents/triage_config.py`). **Clef on Cloudflare Workers AI is the default**, and was verified live on 2026-11-22. Liquid AI's hosted d1 was added as an option on 2026-11-23. vLLM Semantic Router's d3-ultra and d3-flash (2026-12-01) and Google's gemini-decision-1 (2026-12-09) were evaluated but are not selectable. Background and results are in [experiments/README.md](./README.md).
+The decision model is chosen with `TRIAGE_MODEL` in `.env` (`Agents/triage_config.py`). **Clef on Cloudflare Workers AI is the default**, and was verified live on 2026-11-22. Liquid AI's hosted d1 was added as an option on 2026-11-23. vLLM Semantic Router's d3-ultra and d3-flash (2026-12-01) Google's gemini-decision-1 (2026-12-09) and NVIDIA's Nemotron 3.5 Decision 8B (2026-12-16) were evaluated but are not selectable. Background and results are in [experiments/README.md](./README.md).
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Segoe UI, Helvetica, Arial, sans-serif", "fontSize": "14px", "primaryColor": "#ffffff", "primaryTextColor": "#1e293b", "primaryBorderColor": "#94a3b8", "lineColor": "#64748b", "clusterBkg": "#f8fafc", "clusterBorder": "#cbd5e1", "edgeLabelBackground": "#ffffff"}, "flowchart": {"curve": "basis", "nodeSpacing": 40, "rankSpacing": 55, "padding": 14}}}%%
@@ -28,10 +28,12 @@ flowchart TB
         D1OPEN["<b>d1-3B / d1-2B</b> · open weights (LFM license)<br/>evaluated offline only · not selectable<br/>fit a 6–8 GB GPU · weaker than hosted d1"]
         D3["<b>d3-ultra 26B / d3-flash 8.4B</b> · open weights (Apache-2.0)<br/>evaluated via free research API · not selectable<br/>d3-ultra: 0 false alarms, overconfident"]
         GEM["<b>gemini-decision-1</b> · closed weights<br/>evaluated via Google API · not selectable<br/>$0.10 per M input tokens · 3 false alarms at 0.5"]
+        NEM["<b>Nemotron 3.5 Decision 8B</b> · open weights (OpenMDW)<br/>evaluated via NVIDIA API and HF Jobs · not selectable<br/>least accurate as released · 24 GB GPU"]
         CLEF ~~~ JEV
         FLASH ~~~ D1
         PPLX ~~~ D3
         D1OPEN ~~~ GEM
+        D3 ~~~ NEM
     end
 
     GATE("<b>Escalation gate</b> · first rule that fires<br/>1 · emergency ≥ model's threshold → emergency<br/>2 · decider says 'none of these' → out_of_scope<br/>3 · decider ≥ model's threshold on another condition → model_disagreement<br/>4 · classifier below 0.8 → low_confidence<br/>Rules 1–3 are skipped when triage returns None or TRIAGE_MODEL=none")
@@ -79,7 +81,7 @@ flowchart TB
     class TA,GATE new
     class CLEF recommended
     class FLASH,JEV,D1 option
-    class PPLX,D1OPEN,D3,GEM evaluated
+    class PPLX,D1OPEN,D3,GEM,NEM evaluated
     class EMG danger
     class UNC,NOCASE warn
     class OK success
@@ -698,7 +700,7 @@ curl -X POST "http://127.0.0.1:8000/converse" \
 - **Author**: [dastakfatemeh](https://github.com/dastakfatemeh)
 - **Repository**: [pet_vetClinic](https://github.com/dastakfatemeh/pet_vetClinic)
 - **Dataset**: Kaggle Pet Health Symptoms Dataset
-- **Models**: HuggingFace community models; Clef and Clef-flash by Cloudflare (Apache-2.0); d1 by Liquid AI. Also evaluated: d3-ultra and d3-flash by the vLLM Semantic Router team (Apache-2.0), gemini-decision-1 by Google, pplx-decider by Perplexity (Apache-2.0)
+- **Models**: HuggingFace community models; Clef and Clef-flash by Cloudflare (Apache-2.0); d1 by Liquid AI. Also evaluated: d3-ultra and d3-flash by the vLLM Semantic Router team (Apache-2.0), gemini-decision-1 by Google, Nemotron 3.5 Decision 8B by NVIDIA (OpenMDW-1.1), pplx-decider by Perplexity (Apache-2.0)
 
 ---
 
